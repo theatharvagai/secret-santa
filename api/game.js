@@ -16,9 +16,25 @@ const idOf = (t) => (typeof t === 'string' && /^[a-f0-9]{64}$/.test(t)
 
 const parse = (s) => { try { return typeof s === 'string' ? JSON.parse(s) : s; } catch { return null; } };
 
+const isId = (k) => /^[a-f0-9]{20}$/.test(k);
+
+// With automaticDeserialization off, HGETALL comes back as a flat [field, value, field, value] array.
+async function hashEntries(key) {
+  const raw = await redis.hgetall(key);
+  if (!raw) return [];
+  if (!Array.isArray(raw)) return Object.entries(raw);
+  const out = [];
+  for (let i = 0; i + 1 < raw.length; i += 2) out.push([String(raw[i]), raw[i + 1]]);
+  return out;
+}
+
 async function loadPlayers() {
-  const raw = (await redis.hgetall(K.players)) || {};
-  return Object.entries(raw)
+  const entries = await hashEntries(K.players);
+  // Clean up junk fields left by the old bug (ids like "1", "3").
+  const junk = entries.map(([k]) => k).filter((k) => !isId(k));
+  if (junk.length) await redis.hdel(K.players, ...junk);
+  return entries
+    .filter(([id]) => isId(id))
     .map(([id, v]) => ({ id, ...parse(v) }))
     .filter((p) => p.name)
     .sort((a, b) => a.at - b.at);
@@ -35,6 +51,9 @@ function derange(n) {
 }
 
 const fail = (res, code, error) => res.status(code).json({ error });
+
+// Someone was added or removed after shuffling: throw the old draw away, back to joining.
+const unshuffle = () => redis.multi().del(K.chits).set(K.phase, 'join').exec();
 
 // Returns a clean name, or throws a 4xx if it's empty or already taken by someone else.
 async function checkName(name, ownerId) {
@@ -77,11 +96,12 @@ export default async function handler(req, res) {
       case 'add': {
         // Host adds someone directly. The host's phone makes the invitee's token and shares it as a link.
         needHost();
-        if (ph !== 'join') return fail(res, 409, 'The box is closed for this round');
+        if (ph === 'revealed') return fail(res, 409, 'Chits are out. Reshuffle first to change people.');
         const pid = idOf(req.body.k);
         if (!pid) return fail(res, 400, 'Bad invite');
         const { clean } = await checkName(name, pid);
         await redis.hset(K.players, { [pid]: JSON.stringify({ name: clean, opened: false, at: Date.now(), invited: true }) });
+        if (ph === 'shuffled') await unshuffle();
         break;
       }
       case 'lock': {
@@ -91,19 +111,29 @@ export default async function handler(req, res) {
       }
       case 'remove': {
         needHost();
-        if (ph !== 'join') return fail(res, 409, 'Start a new round to change names');
+        if (ph === 'revealed') return fail(res, 409, 'Chits are out. Reshuffle first to change people.');
         await redis.hdel(K.players, String(target));
+        if (ph === 'shuffled') await unshuffle();
+        break;
+      }
+      case 'rename': {
+        // Chits store player ids, so a rename never breaks a shuffle.
+        needHost();
+        const raw = await redis.hget(K.players, String(target));
+        const p = parse(raw);
+        if (!p) return fail(res, 404, 'That person is not in the box');
+        const { clean } = await checkName(name, String(target));
+        await redis.hset(K.players, { [String(target)]: JSON.stringify({ ...p, name: clean }) });
         break;
       }
       case 'shuffle': {
         needHost();
-        if (ph === 'revealed') return fail(res, 409, 'Chits are already out');
         const players = await loadPlayers();
         if (players.length < 3) return fail(res, 400, 'Need at least 3 people');
         const d = derange(players.length);
         const chits = {}, reset = {};
         players.forEach((p, i) => {
-          chits[p.id] = players[d[i]].name;
+          chits[p.id] = players[d[i]].id;
           reset[p.id] = JSON.stringify({ name: p.name, opened: false, at: p.at });
         });
         await redis.multi().del(K.chits).hset(K.chits, chits).hset(K.players, reset).set(K.phase, 'shuffled').exec();
@@ -144,7 +174,8 @@ async function state(me) {
   const ph = phase || 'join';
   const joined = !!me && players.some((p) => p.id === me);
   // A chit is only ever sent to the phone whose token owns it.
-  const chit = ph === 'revealed' && joined ? await redis.hget(K.chits, me) : null;
+  const to = ph === 'revealed' && joined ? await redis.hget(K.chits, me) : null;
+  const chit = to ? players.find((p) => p.id === to)?.name || null : null;
   return {
     phase: ph,
     hasHost: !!host,

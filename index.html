@@ -109,6 +109,11 @@ p{margin:0 0 10px}
 .invite code{display:block;font-size:13px;overflow-wrap:anywhere;margin:6px 0 10px;user-select:all;-webkit-user-select:all}
 .invite .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.invite .btn{min-height:44px;font-size:16px}
 .names li .lk{appearance:none;border:0;background:transparent;cursor:pointer;font-size:15px;padding:0 4px}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;padding:20px;z-index:8}
+.dlg.on{display:grid}
+.dlg form{background:var(--card);color:var(--cink);border-radius:20px;padding:20px;width:100%;max-width:380px}
+.dlg input{width:100%;font:600 17px "Baloo 2",sans-serif;padding:10px 14px;border-radius:14px;border:2px solid var(--line);min-height:52px;background:transparent;color:inherit;margin:6px 0 14px}
+.dlg .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translate(-50%,120px);background:#1d1517;color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;transition:transform .3s;z-index:9;max-width:90vw}
 .toast.on{transform:translate(-50%,0)}
 </style>
@@ -184,10 +189,16 @@ p{margin:0 0 10px}
     <div class="prog"><i id="progBar" style="width:0"></i></div>
     <span class="muted" id="progTxt"></span>
     <ul class="names" id="names3"></ul>
-    <button class="btn ghost" id="newBtn">Start a new round</button>
+    <button class="btn alt" id="reBtn">Reshuffle (everyone gets a new chit)</button>
+    <button class="btn ghost" id="newBtn">Wipe everything &amp; start over</button>
   </div>
 </section>
 
+<div class="dlg" id="editDlg" role="dialog" aria-modal="true" aria-labelledby="editTitle"><form id="editForm" autocomplete="off">
+  <h2 id="editTitle">Edit name</h2>
+  <input id="editIn" maxlength="24" aria-label="New name">
+  <div class="row"><button class="btn ghost" type="button" id="editCancel">Cancel</button><button class="btn" type="submit" id="editSave">Save</button></div>
+</form></div>
 <div class="toast" id="toast" role="status"></div>
 </div>
 
@@ -250,7 +261,7 @@ function drawBox(){
   $('countTxt').textContent=n?`${n} chit${n===1?'':'s'} in the box`:'The box is empty';
 }
 function nameList(el,o={}){
-  el.innerHTML=players().map(p=>`<li class="${p.id===S.me?'me':''} ${o.done&&p.opened?'done':''}"><span>${esc(p.name)}</span>${o.remove&&S.isHost&&invites[p.id]?`<button class="lk" data-inv="${esc(p.id)}" aria-label="Invite link for ${esc(p.name)}">🔗</button>`:''}${o.remove&&S.isHost?`<button class="x" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button>`:''}</li>`).join('')||'<li style="opacity:.6">No names yet</li>';
+  el.innerHTML=players().map(p=>`<li class="${p.id===S.me?'me':''} ${o.done&&p.opened?'done':''}"><span>${esc(p.name)}</span>${o.remove&&S.isHost&&invites[p.id]?`<button class="lk" data-inv="${esc(p.id)}" aria-label="Invite link for ${esc(p.name)}">🔗</button>`:''}${S.isHost?`<button class="x ed" data-e="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">✎</button>`:''}${o.remove&&S.isHost?`<button class="x" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button>`:''}</li>`).join('')||'<li style="opacity:.6">No names yet</li>';
 }
 
 function render(){
@@ -272,7 +283,7 @@ function render(){
     $('shuffleBtn').disabled=n<3;
     $('shuffleBtn').textContent=n<3?`Need ${3-n} more name${3-n===1?'':'s'}`:`Close the box & shuffle ${n} chits`;
   }else if(ph==='shuffled'){
-    showPanel('pShuffled');nameList($('names2'));$('hostShuf').hidden=!S.isHost;
+    showPanel('pShuffled');nameList($('names2'),{remove:true});$('hostShuf').hidden=!S.isHost;
   }else{
     showPanel('pReveal');renderMine();
     $('hostRev').hidden=!S.isHost;
@@ -285,9 +296,10 @@ function render(){
 function renderMine(){
   if(burning)return;
   const m=mine(),a=$('myArea');
-  const state=!m?'none':(m.opened||!S.chit)?'ash':'chit';
+  const state=!m?'none':m.opened?'ash':S.chit?'chit':'missing';
   if(state===lastMine)return;lastMine=state;
   if(state==='none')a.innerHTML='<div class="ash"><div class="big">🎁</div><h2>You are not in this round</h2><p class="muted">Only people who dropped their name in before the shuffle get a chit.</p></div>';
+  else if(state==='missing')a.innerHTML='<div class="ash"><div class="big">📭</div><h2>No chit for you yet</h2><p class="muted">The host needs to reshuffle. Keep this page open, it updates by itself.</p></div>';
   else if(state==='ash')a.innerHTML='<div class="ash"><div class="big">🔥</div><h2>Your chit is burned</h2><p class="muted">Nobody can see it now, not even you. Keep the name secret and go find a good gift.</p></div>';
   else{
     a.innerHTML=`<h2 style="text-align:center">Your chit came out of the box</h2><p class="muted" style="text-align:center">Make sure nobody is looking at your screen.</p>
@@ -316,7 +328,22 @@ async function act(btn,action,extra,msg){
 }
 $('claimBtn').addEventListener('click',e=>act(e.currentTarget,'claimHost',{},'You are the host. Now add your own name.'));
 $('joinForm').addEventListener('submit',e=>{e.preventDefault();const v=$('nameIn').value.trim();if(v)act($('joinBtn'),'join',{name:v})});
-document.addEventListener('click',e=>{const x=e.target.closest('.x');if(x&&S?.isHost)act(null,'remove',{id:x.dataset.u})});
+document.addEventListener('click',e=>{const x=e.target.closest('.x[data-u]');if(!x||!S?.isHost)return;
+  const p=S.players.find(q=>q.id===x.dataset.u);
+  if(S.phase==='shuffled'&&!confirmTap(x))return;
+  act(null,'remove',{id:x.dataset.u},p?`${p.name} removed`+(S.phase==='shuffled'?'. Shuffle again.':''):'')});
+let editId=null;
+document.addEventListener('click',e=>{const b=e.target.closest('.ed');if(!b||!S?.isHost)return;
+  editId=b.dataset.e;const p=S.players.find(q=>q.id===editId);if(!p)return;
+  $('editIn').value=p.name;$('editDlg').classList.add('on');$('editIn').focus()});
+$('editCancel').addEventListener('click',()=>$('editDlg').classList.remove('on'));
+$('editForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('editIn').value.trim();if(!v||!editId)return;
+  $('editDlg').classList.remove('on');act($('editSave'),'rename',{id:editId,name:v},'Name updated')});
+// Two taps to confirm anything destructive, no browser popups.
+function confirmTap(btn){if(btn.dataset.armed){delete btn.dataset.armed;return true}
+  btn.dataset.armed='1';const t=btn.textContent;btn.textContent=btn.classList.contains('x')?'?':'Tap again to confirm';
+  setTimeout(()=>{if(btn.dataset.armed){delete btn.dataset.armed;btn.textContent=t}},3000);return false}
+$('reBtn').addEventListener('click',e=>{if(confirmTap(e.currentTarget))act(e.currentTarget,'shuffle',{},'Reshuffled. Open the box when ready.')});
 $('shuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle'));
 $('lockBtn').addEventListener('click',e=>act(e.currentTarget,'lock',{on:!S.locked},S.locked?'Box unlocked':'Box locked'));
 function showInvite(id){
@@ -342,11 +369,7 @@ $('addForm').addEventListener('submit',async e=>{
 document.addEventListener('click',e=>{const l=e.target.closest('.lk');if(l)showInvite(l.dataset.inv)});
 $('reshuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle',{},'Shuffled again'));
 $('revealBtn').addEventListener('click',e=>act(e.currentTarget,'reveal'));
-let armed=false;
-$('newBtn').addEventListener('click',e=>{
-  if(!armed){armed=true;e.currentTarget.textContent='Tap again to wipe everything';setTimeout(()=>{armed=false;$('newBtn').textContent='Start a new round'},3000);return}
-  armed=false;$('newBtn').textContent='Start a new round';act(e.currentTarget,'reset');
-});
+$('newBtn').addEventListener('click',e=>{if(confirmTap(e.currentTarget))act(e.currentTarget,'reset',{},'Everything wiped')});
 
 showPanel('pLoading');
 poll().then(()=>{if(!S)$('loadMsg').textContent='Could not reach the server. Check your connection and refresh.'});
