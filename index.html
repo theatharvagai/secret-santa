@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Secret Santa box</title>
+<meta name="description" content="Drop your name in the box, the host shuffles, and everyone unfolds their own secret chit.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: warm party game, big friendly controls
+   IDEA a real red gift box stuffed with folded paper chits
+   PICTURE the box itself, lid lifting, slips dropping in, shaking on shuffle; then your own chit rising and unfolding
+   COLOUR Christmas red field, pine green, gold ribbon, paper cream
+   TYPE Baloo 2 for UI, Caveat handwriting on the chits
+   LAYOUT one column: title, box (~40% of screen), then the panel for the current step */
+:root{color-scheme:light dark;--bg:light-dark(#b3122e,#3d0610);--bg2:light-dark(#7e0a1f,#1f0307);--card:light-dark(#fff,#1d1517);--cink:light-dark(#2b1416,#f5e9ea);--line:light-dark(#eadfd8,#3a2a2d);--pine:#0f6b45;--gold:#f6c343;--paper:#fffaf0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%}
+body{margin:0;background:radial-gradient(130% 70% at 50% 0%,var(--bg) 35%,var(--bg2));background-color:var(--bg2);color:#fff;font:17px/1.5 "Baloo 2",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:540px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom))}
+h1{font-size:38px;line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
+h2{font-size:24px;line-height:1.15;margin:0 0 6px;font-weight:800}
+p{margin:0 0 10px}
+.btn{appearance:none;border:0;border-radius:16px;min-height:54px;padding:10px 20px;font:700 18px "Baloo 2",sans-serif;cursor:pointer;width:100%;background:var(--gold);color:#3a2300;box-shadow:0 5px 0 #b8871a;transition:transform .1s,box-shadow .1s}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #b8871a}
+.btn:disabled{opacity:.45;box-shadow:none;cursor:default}
+.btn.alt{background:var(--pine);color:#fff;box-shadow:0 5px 0 #084029}
+.btn.ghost{background:transparent;color:inherit;box-shadow:none;border:2px solid currentColor;min-height:46px;font-size:16px;opacity:.8}
+.btn:focus-visible,input:focus-visible,.x:focus-visible,.paper:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pill{background:rgba(255,255,255,.16);border-radius:99px;padding:4px 12px;font-size:14px;font-weight:700;white-space:nowrap}
+</style>
+<header class="top"><h1>Secret Santa</h1><span class="pill" id="phasePill">Connecting…</span></header>
+
+<!-- THE BOX -->
+<style>
+.stage{position:relative;height:clamp(230px,44vh,320px);margin:4px 0 10px}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+#lid{transition:transform .8s cubic-bezier(.3,1.4,.5,1);transform-box:view-box;transform-origin:62px 118px}
+.open #lid{transform:translate(-14px,-34px) rotate(-16deg)}
+.shake #boxAll{animation:shake .5s ease-in-out infinite;transform-box:view-box;transform-origin:150px 240px}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg) translateX(-4px)}75%{transform:rotate(4deg) translateX(4px)}}
+.slip{animation:drop .7s cubic-bezier(.3,.8,.4,1.2) both}
+@keyframes drop{from{transform:translateY(-160px);opacity:0}}
+.glow{opacity:0;transition:opacity .6s}.lit .glow{opacity:1}
+.count{position:absolute;left:0;right:0;bottom:-2px;text-align:center;font-weight:700;font-size:15px;opacity:.9}
+</style>
+<div class="stage" id="stage">
+<svg viewBox="0 0 300 260" preserveAspectRatio="xMidYMax meet" aria-label="Secret Santa box">
+  <defs>
+    <linearGradient id="front" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e2263f"/><stop offset="1" stop-color="#a50d26"/></linearGradient>
+    <linearGradient id="side" x1="0" x2="1"><stop offset="0" stop-color="#8a0a20"/><stop offset="1" stop-color="#6d0618"/></linearGradient>
+    <linearGradient id="lidg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f03a52"/><stop offset="1" stop-color="#c3142f"/></linearGradient>
+    <radialGradient id="gl"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+    <g id="slipShape"><rect x="-13" y="-22" width="26" height="44" rx="2" fill="#fffaf0" stroke="#e5d6b8"/><line x1="-13" y1="-7" x2="13" y2="-7" stroke="#eadcbf"/><line x1="-13" y1="8" x2="13" y2="8" stroke="#eadcbf"/><circle r="4" fill="#b3122e"/></g>
+  </defs>
+  <g id="boxAll">
+    <ellipse cx="150" cy="246" rx="118" ry="10" fill="rgba(0,0,0,.28)"/>
+    <ellipse class="glow" cx="150" cy="120" rx="120" ry="70" fill="url(#gl)"/>
+    <g id="slips"></g>
+    <path d="M226 128 L250 112 L250 222 L226 240 Z" fill="url(#side)"/>
+    <rect x="52" y="128" width="174" height="112" rx="5" fill="url(#front)"/>
+    <rect x="52" y="128" width="174" height="12" fill="rgba(0,0,0,.18)"/>
+    <rect x="128" y="128" width="22" height="112" fill="#f6c343"/>
+    <rect x="128" y="128" width="5" height="112" fill="#ffe08a"/>
+    <path d="M226 160 L250 144 L250 160 L226 176 Z" fill="#d9a52b"/>
+    <g id="lid">
+      <path d="M38 104 L232 104 L260 88 L66 88 Z" fill="#ff5c70"/>
+      <rect x="38" y="104" width="194" height="26" rx="4" fill="url(#lidg)"/>
+      <path d="M232 104 L260 88 L260 112 L232 130 Z" fill="#9c0c24"/>
+      <rect x="128" y="104" width="22" height="26" fill="#f6c343"/>
+      <path d="M128 104 L150 104 L178 88 L156 88 Z" fill="#ffd866"/>
+      <path d="M150 96 C118 64 104 92 139 98 Z" fill="#f6c343" stroke="#c99520" stroke-width="2"/>
+      <path d="M150 96 C182 64 196 92 161 98 Z" fill="#f6c343" stroke="#c99520" stroke-width="2"/>
+      <circle cx="150" cy="97" r="8" fill="#e8ae25"/>
+    </g>
+  </g>
+</svg>
+<div class="count" id="countTxt"></div>
+</div>
+
+<!-- PANELS -->
+<style>
+.panel{background:var(--card);color:var(--cink);border-radius:22px;padding:18px;box-shadow:0 12px 30px rgba(0,0,0,.25);display:none}
+.panel.on{display:block;animation:rise .35s ease}
+@keyframes rise{from{transform:translateY(12px);opacity:0}}
+.join{display:flex;gap:8px;margin-top:10px}
+.join input{flex:1;font:600 17px "Baloo 2",sans-serif;padding:10px 14px;border-radius:14px;border:2px solid var(--line);min-height:54px;background:transparent;color:inherit}
+.join .btn{width:auto;flex:none}
+.names{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.names li{display:flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--pine) 12%,transparent);border:1px solid color-mix(in srgb,var(--pine) 35%,transparent);border-radius:99px;padding:4px 6px 4px 12px;font-weight:700;font-size:16px;max-width:100%}
+.names li.me{background:var(--pine);color:#fff}
+.names li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.names li.done::after{content:"🔥";font-size:14px}
+.x{appearance:none;border:0;background:transparent;color:inherit;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:16px;opacity:.6}
+.host{margin-top:14px;border-top:2px dashed var(--line);padding-top:14px;display:grid;gap:10px}
+.host .lbl{font-weight:800;font-size:14px;color:#b3122e}
+.muted{opacity:.7;font-size:15px}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translate(-50%,120px);background:#1d1517;color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;transition:transform .3s;z-index:9;max-width:90vw}
+.toast.on{transform:translate(-50%,0)}
+</style>
+
+<section class="panel" id="pLoading"><h2>Opening the box…</h2><p class="muted" id="loadMsg">Connecting to the shared game.</p></section>
+
+<section class="panel" id="pHost">
+  <h2>Set up this game</h2>
+  <p class="muted">Whoever taps this first becomes the host and gets the shuffle and reveal buttons. Do it before you share the link.</p>
+  <button class="btn alt" id="claimBtn">I'm the host</button>
+  <p class="muted" style="margin:10px 0 0">Not the host? Wait for them to set it up, then refresh.</p>
+</section>
+
+<section class="panel" id="pJoin">
+  <h2 id="joinTitle">Drop your name in the box</h2>
+  <p class="muted" id="joinSub">Everyone opens this same link on their own phone and adds their name. The host shuffles once all are in.</p>
+  <form class="join" id="joinForm" autocomplete="off">
+    <input id="nameIn" maxlength="24" placeholder="Your name" aria-label="Your name" enterkeyhint="done">
+    <button class="btn" type="submit" id="joinBtn">Drop in</button>
+  </form>
+  <ul class="names" id="names"></ul>
+  <div class="host" id="hostJoin" hidden>
+    <span class="lbl">Host controls</span>
+    <button class="btn alt" id="shuffleBtn">Close the box &amp; shuffle</button>
+  </div>
+</section>
+
+<section class="panel" id="pShuffled">
+  <h2>Chits are shuffled</h2>
+  <p class="muted">The box is closed and shaking. Wait for the host to open it.</p>
+  <ul class="names" id="names2"></ul>
+  <div class="host" id="hostShuf" hidden>
+    <span class="lbl">Host controls</span>
+    <button class="btn" id="revealBtn">Open the box for everyone</button>
+    <button class="btn ghost" id="reshuffleBtn">Shuffle again</button>
+  </div>
+</section>
+
+<!-- MY CHIT -->
+<style>
+.chitWrap{display:grid;place-items:center;padding:6px 0 14px;perspective:1000px}
+.paper{position:relative;width:min(300px,80vw);height:200px;cursor:pointer;animation:out 0.9s cubic-bezier(.2,.9,.3,1.2) both;transform-style:preserve-3d}
+@keyframes out{from{transform:translateY(-120px) scale(.4) rotate(-8deg);opacity:0}}
+.inside,.cover{position:absolute;inset:0;border-radius:6px;background:var(--paper);color:#2b1416;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;box-shadow:0 10px 28px rgba(0,0,0,.28)}
+.inside{background:repeating-linear-gradient(#fffaf0 0 27px,#efe3cc 27px 28px);overflow:hidden}
+.inside::before{content:"";position:absolute;inset:0 auto 0 26px;width:2px;background:#f0b4b4}
+.inside::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:linear-gradient(90deg,transparent,rgba(0,0,0,.12),transparent)}
+.cover{transform-origin:top;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .9s cubic-bezier(.4,.1,.2,1),opacity .2s .7s;background:linear-gradient(#fffaf0,#f1e5c9);z-index:2}
+.paper.opened .cover{transform:rotateX(178deg);opacity:0}
+.forLbl{font:700 30px Caveat,cursive;color:#8a5c10;overflow-wrap:anywhere}
+.seal{width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e0344c,#8e0c23);color:#f6c343;display:grid;place-items:center;font:800 18px "Baloo 2";margin-top:8px;box-shadow:0 2px 0 #5d0716}
+.tap{font-size:14px;color:#8a6b3a;margin-top:6px}
+.giftTo{font:700 16px "Baloo 2";color:#7a5a2a;margin:0;position:relative}
+.target{font:700 clamp(42px,13vw,58px)/1 Caveat,cursive;color:#b3122e;margin:6px 0 0;position:relative;overflow-wrap:anywhere}
+.paper.burn .inside,.paper.burn .cover{animation:burn 1.4s ease-in forwards}
+.paper.burn::after{content:"";position:absolute;left:-6%;right:-6%;height:22px;bottom:0;border-radius:50%;background:radial-gradient(ellipse at center,#fff3b0,#ff9b2f 40%,rgba(255,60,0,0) 70%);animation:flame 1.4s ease-in forwards;z-index:3}
+@keyframes burn{to{clip-path:inset(0 0 100% 0)}}
+@keyframes flame{0%{bottom:0}100%{bottom:100%;opacity:0}}
+.ash{text-align:center;padding:24px 8px}
+.ash .big{font-size:52px;line-height:1}
+.prog{height:12px;border-radius:99px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--pine);transition:width .5s}
+</style>
+<section class="panel" id="pReveal">
+  <div id="myArea"></div>
+  <div class="host" id="hostRev" hidden>
+    <span class="lbl">Host controls</span>
+    <div class="prog"><i id="progBar" style="width:0"></i></div>
+    <span class="muted" id="progTxt"></span>
+    <ul class="names" id="names3"></ul>
+    <button class="btn ghost" id="newBtn">Start a new round</button>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hash=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h};
+
+// Secret token lives only on this phone. The server stores a hash of it.
+const TK='ss-token';
+let token=null;
+try{token=localStorage.getItem(TK)}catch(e){}
+if(!/^[a-f0-9]{64}$/.test(token||'')){
+  const b=new Uint8Array(32);crypto.getRandomValues(b);
+  token=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  try{localStorage.setItem(TK,token)}catch(e){}
+}
+
+let S=null,seenSlips=new Set(),toastT,lastMine='',busy=false,burning=false;
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3200)}
+function showPanel(id){for(const p of document.querySelectorAll('.panel'))p.classList.toggle('on',p.id===id)}
+
+async function api(action,extra={}){
+  const r=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,t:token,...extra})});
+  const j=await r.json().catch(()=>({error:'Server error'}));
+  if(!r.ok)throw new Error(j.error||'Something failed');
+  apply(j);return j;
+}
+async function poll(){
+  if(busy||document.hidden)return;
+  try{const r=await fetch('/api/game?t='+token,{cache:'no-store'});if(r.ok)apply(await r.json())}
+  catch(e){$('phasePill').textContent='Offline'}
+}
+function apply(j){
+  const prev=S&&S.phase;S=j;
+  if(prev!==S.phase)lastMine='';
+  render();
+}
+
+const players=()=>S.players,mine=()=>S.players.find(p=>p.id===S.me);
+function drawBox(){
+  const st=$('stage'),ps=players(),n=ps.length,ph=S.phase;
+  st.classList.toggle('open',ph==='join'||ph==='revealed');
+  st.classList.toggle('shake',ph==='shuffled');
+  st.classList.toggle('lit',ph==='revealed');
+  $('slips').innerHTML=ps.map((p,i)=>{
+    const h=hash(p.id),x=78+((i+.5)/Math.max(n,1))*124+(h%9-4),y=122-(h%14),r=(h%36)-18,nw=!seenSlips.has(p.id);
+    return `<g transform="translate(${x.toFixed(1)} ${y}) rotate(${r})"><g class="${nw?'slip':''}" style="animation-delay:${nw?i*60:0}ms"><use href="#slipShape"/></g></g>`;
+  }).join('');
+  ps.forEach(p=>seenSlips.add(p.id));
+  $('countTxt').textContent=n?`${n} chit${n===1?'':'s'} in the box`:'The box is empty';
+}
+function nameList(el,o={}){
+  el.innerHTML=players().map(p=>`<li class="${p.id===S.me?'me':''} ${o.done&&p.opened?'done':''}"><span>${esc(p.name)}</span>${o.remove&&S.isHost?`<button class="x" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button>`:''}</li>`).join('')||'<li style="opacity:.6">No names yet</li>';
+}
+
+function render(){
+  drawBox();
+  const ph=S.phase,n=players().length;
+  $('phasePill').textContent=S.isHost?'You are host':({join:'Joining',shuffled:'Shuffled',revealed:'Chits are out'}[ph]);
+  if(!S.hasHost){showPanel('pHost');return}
+  if(ph==='join'){
+    showPanel('pJoin');
+    const m=mine();
+    $('joinTitle').textContent=m?`You're in, ${m.name}`:'Drop your name in the box';
+    $('joinSub').textContent=m?'Your chit is in the box. Waiting for everyone else and the host.':'Everyone opens this same link on their own phone and adds their name. The host shuffles once all are in.';
+    $('joinForm').hidden=!!m;
+    nameList($('names'),{remove:true});
+    $('hostJoin').hidden=!S.isHost;
+    $('shuffleBtn').disabled=n<3;
+    $('shuffleBtn').textContent=n<3?`Need ${3-n} more name${3-n===1?'':'s'}`:`Close the box & shuffle ${n} chits`;
+  }else if(ph==='shuffled'){
+    showPanel('pShuffled');nameList($('names2'));$('hostShuf').hidden=!S.isHost;
+  }else{
+    showPanel('pReveal');renderMine();
+    $('hostRev').hidden=!S.isHost;
+    const done=players().filter(p=>p.opened).length;
+    $('progBar').style.width=(n?done/n*100:0)+'%';
+    $('progTxt').textContent=`${done} of ${n} chits opened and burned`;
+    nameList($('names3'),{done:true});
+  }
+}
+function renderMine(){
+  if(burning)return;
+  const m=mine(),a=$('myArea');
+  const state=!m?'none':(m.opened||!S.chit)?'ash':'chit';
+  if(state===lastMine)return;lastMine=state;
+  if(state==='none')a.innerHTML='<div class="ash"><div class="big">🎁</div><h2>You are not in this round</h2><p class="muted">Only people who dropped their name in before the shuffle get a chit.</p></div>';
+  else if(state==='ash')a.innerHTML='<div class="ash"><div class="big">🔥</div><h2>Your chit is burned</h2><p class="muted">Nobody can see it now, not even you. Keep the name secret and go find a good gift.</p></div>';
+  else{
+    a.innerHTML=`<h2 style="text-align:center">Your chit came out of the box</h2><p class="muted" style="text-align:center">Make sure nobody is looking at your screen.</p>
+    <div class="chitWrap"><div class="paper" id="paper" role="button" tabindex="0" aria-label="Tap to unfold your chit">
+      <div class="inside"><p class="giftTo">You are Secret Santa for</p><div class="target" id="tgt"></div></div>
+      <div class="cover"><div class="forLbl" id="forLbl"></div><div class="seal">SS</div><div class="tap">Tap to unfold</div></div>
+    </div></div>
+    <button class="btn" id="burnBtn" style="visibility:hidden">I've read it, burn this chit</button>`;
+    $('forLbl').textContent='For '+m.name;$('tgt').textContent=S.chit;
+    const paper=$('paper'),open=()=>{if(paper.classList.contains('opened'))return;paper.classList.add('opened');setTimeout(()=>$('burnBtn').style.visibility='visible',900)};
+    paper.addEventListener('click',open);
+    paper.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}});
+    $('burnBtn').addEventListener('click',burn);
+  }
+}
+async function burn(){
+  const b=$('burnBtn');b.disabled=true;burning=true;$('paper').classList.add('burn');
+  try{await api('burn')}catch(e){burning=false;toast(e.message);b.disabled=false;$('paper').classList.remove('burn');return}
+  setTimeout(()=>{burning=false;lastMine='';renderMine()},1400);
+}
+
+async function act(btn,action,extra,msg){
+  busy=true;if(btn)btn.disabled=true;
+  try{await api(action,extra);if(msg)toast(msg)}catch(e){toast(e.message)}
+  busy=false;if(btn)btn.disabled=false;if(S)render();
+}
+$('claimBtn').addEventListener('click',e=>act(e.currentTarget,'claimHost',{},'You are the host. Now add your own name.'));
+$('joinForm').addEventListener('submit',e=>{e.preventDefault();const v=$('nameIn').value.trim();if(v)act($('joinBtn'),'join',{name:v})});
+document.addEventListener('click',e=>{const x=e.target.closest('.x');if(x&&S?.isHost)act(null,'remove',{id:x.dataset.u})});
+$('shuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle'));
+$('reshuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle',{},'Shuffled again'));
+$('revealBtn').addEventListener('click',e=>act(e.currentTarget,'reveal'));
+let armed=false;
+$('newBtn').addEventListener('click',e=>{
+  if(!armed){armed=true;e.currentTarget.textContent='Tap again to wipe everything';setTimeout(()=>{armed=false;$('newBtn').textContent='Start a new round'},3000);return}
+  armed=false;$('newBtn').textContent='Start a new round';act(e.currentTarget,'reset');
+});
+
+showPanel('pLoading');
+poll().then(()=>{if(!S)$('loadMsg').textContent='Could not reach the server. Check your connection and refresh.'});
+setInterval(poll,2500);
+document.addEventListener('visibilitychange',poll);
+}
+</script>
+</body>
+</html>
