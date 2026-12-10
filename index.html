@@ -105,6 +105,10 @@ p{margin:0 0 10px}
 .host{margin-top:14px;border-top:2px dashed var(--line);padding-top:14px;display:grid;gap:10px}
 .host .lbl{font-weight:800;font-size:14px;color:#b3122e}
 .muted{opacity:.7;font-size:15px}
+.invite{background:color-mix(in srgb,var(--gold) 18%,transparent);border-radius:14px;padding:12px;font-size:15px}
+.invite code{display:block;font-size:13px;overflow-wrap:anywhere;margin:6px 0 10px;user-select:all;-webkit-user-select:all}
+.invite .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.invite .btn{min-height:44px;font-size:16px}
+.names li .lk{appearance:none;border:0;background:transparent;cursor:pointer;font-size:15px;padding:0 4px}
 .toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translate(-50%,120px);background:#1d1517;color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;transition:transform .3s;z-index:9;max-width:90vw}
 .toast.on{transform:translate(-50%,0)}
 </style>
@@ -128,6 +132,12 @@ p{margin:0 0 10px}
   <ul class="names" id="names"></ul>
   <div class="host" id="hostJoin" hidden>
     <span class="lbl">Host controls</span>
+    <form class="join" id="addForm" autocomplete="off" style="margin:0">
+      <input id="addIn" maxlength="24" placeholder="Add someone yourself" aria-label="Add a person">
+      <button class="btn ghost" type="submit" id="addBtn" style="width:auto;opacity:1">Add</button>
+    </form>
+    <div id="invite" class="invite" hidden></div>
+    <button class="btn ghost" id="lockBtn"></button>
     <button class="btn alt" id="shuffleBtn">Close the box &amp; shuffle</button>
   </div>
 </section>
@@ -197,6 +207,14 @@ if(!/^[a-f0-9]{64}$/.test(token||'')){
   try{localStorage.setItem(TK,token)}catch(e){}
 }
 
+// Invite link from the host: adopt that token unless this phone already joined with its own.
+const INV='ss-invites';
+let invites={};try{invites=JSON.parse(localStorage.getItem(INV)||'{}')}catch(e){}
+const m=location.hash.match(/^#join=([a-f0-9]{64})$/);
+if(m){token=m[1];try{localStorage.setItem(TK,token)}catch(e){}history.replaceState(null,'',location.pathname)}
+const linkFor=k=>location.origin+'/#join='+k;
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,20);
+
 let S=null,seenSlips=new Set(),toastT,lastMine='',busy=false,burning=false;
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3200)}
 function showPanel(id){for(const p of document.querySelectorAll('.panel'))p.classList.toggle('on',p.id===id)}
@@ -232,7 +250,7 @@ function drawBox(){
   $('countTxt').textContent=n?`${n} chit${n===1?'':'s'} in the box`:'The box is empty';
 }
 function nameList(el,o={}){
-  el.innerHTML=players().map(p=>`<li class="${p.id===S.me?'me':''} ${o.done&&p.opened?'done':''}"><span>${esc(p.name)}</span>${o.remove&&S.isHost?`<button class="x" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button>`:''}</li>`).join('')||'<li style="opacity:.6">No names yet</li>';
+  el.innerHTML=players().map(p=>`<li class="${p.id===S.me?'me':''} ${o.done&&p.opened?'done':''}"><span>${esc(p.name)}</span>${o.remove&&S.isHost&&invites[p.id]?`<button class="lk" data-inv="${esc(p.id)}" aria-label="Invite link for ${esc(p.name)}">🔗</button>`:''}${o.remove&&S.isHost?`<button class="x" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button>`:''}</li>`).join('')||'<li style="opacity:.6">No names yet</li>';
 }
 
 function render(){
@@ -245,7 +263,10 @@ function render(){
     const m=mine();
     $('joinTitle').textContent=m?`You're in, ${m.name}`:'Drop your name in the box';
     $('joinSub').textContent=m?'Your chit is in the box. Waiting for everyone else and the host.':'Everyone opens this same link on their own phone and adds their name. The host shuffles once all are in.';
-    $('joinForm').hidden=!!m;
+    const locked=S.locked&&!m;
+    $('joinForm').hidden=!!m||locked;
+    if(locked){$('joinTitle').textContent='The box is locked';$('joinSub').textContent='The host has locked the names for this round. Ask them to add you.'}
+    $('lockBtn').textContent=S.locked?'🔒 Box locked. Tap to unlock':'Lock the box (no new names)';
     nameList($('names'),{remove:true});
     $('hostJoin').hidden=!S.isHost;
     $('shuffleBtn').disabled=n<3;
@@ -297,6 +318,28 @@ $('claimBtn').addEventListener('click',e=>act(e.currentTarget,'claimHost',{},'Yo
 $('joinForm').addEventListener('submit',e=>{e.preventDefault();const v=$('nameIn').value.trim();if(v)act($('joinBtn'),'join',{name:v})});
 document.addEventListener('click',e=>{const x=e.target.closest('.x');if(x&&S?.isHost)act(null,'remove',{id:x.dataset.u})});
 $('shuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle'));
+$('lockBtn').addEventListener('click',e=>act(e.currentTarget,'lock',{on:!S.locked},S.locked?'Box unlocked':'Box locked'));
+function showInvite(id){
+  const p=S.players.find(x=>x.id===id),k=invites[id],box=$('invite');
+  if(!p||!k){box.hidden=true;return}
+  box.hidden=false;
+  box.innerHTML=`<b></b><code></code><div class="row"><button class="btn" id="cpBtn">Copy link</button><button class="btn alt" id="shBtn">Share</button></div>`;
+  box.querySelector('b').textContent=`Send this private link to ${p.name} only. It opens their own chit.`;
+  box.querySelector('code').textContent=linkFor(k);
+  $('cpBtn').onclick=async()=>{try{await navigator.clipboard.writeText(linkFor(k));toast('Link copied')}catch(e){toast('Press and hold the link to copy it')}};
+  $('shBtn').onclick=async()=>{try{await navigator.share({title:'Secret Santa',text:`${p.name}, this is your Secret Santa link. Don't share it:`,url:linkFor(k)})}catch(e){}};
+  if(!navigator.share)$('shBtn').remove();
+}
+$('addForm').addEventListener('submit',async e=>{
+  e.preventDefault();const v=$('addIn').value.trim();if(!v)return;
+  const b=new Uint8Array(32);crypto.getRandomValues(b);const k=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  busy=true;$('addBtn').disabled=true;
+  try{await api('add',{name:v,k});const id=await sha(k);invites[id]=k;try{localStorage.setItem(INV,JSON.stringify(invites))}catch(e){}
+    $('addIn').value='';render();showInvite(id)}
+  catch(err){toast(err.message)}
+  busy=false;$('addBtn').disabled=false;
+});
+document.addEventListener('click',e=>{const l=e.target.closest('.lk');if(l)showInvite(l.dataset.inv)});
 $('reshuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle',{},'Shuffled again'));
 $('revealBtn').addEventListener('click',e=>act(e.currentTarget,'reveal'));
 let armed=false;

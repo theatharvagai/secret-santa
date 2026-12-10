@@ -7,7 +7,7 @@ const redis = new Redis({
   automaticDeserialization: false,
 });
 
-const K = { phase: 'ss:phase', host: 'ss:host', players: 'ss:players', chits: 'ss:chits' };
+const K = { phase: 'ss:phase', host: 'ss:host', players: 'ss:players', chits: 'ss:chits', lock: 'ss:lock' };
 
 // A player's id is a hash of their secret token: the token never leaves their phone,
 // and nobody can work back from the public id to the token.
@@ -36,6 +36,17 @@ function derange(n) {
 
 const fail = (res, code, error) => res.status(code).json({ error });
 
+// Returns a clean name, or throws a 4xx if it's empty or already taken by someone else.
+async function checkName(name, ownerId) {
+  const clean = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+  if (!clean) throw Object.assign(new Error('Enter a name'), { code: 400 });
+  const players = await loadPlayers();
+  if (players.some((p) => p.id !== ownerId && p.name.toLowerCase() === clean.toLowerCase())) {
+    throw Object.assign(new Error(`"${clean}" is taken. Add an initial.`), { code: 409 });
+  }
+  return { clean, prev: players.find((p) => p.id === ownerId) };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
@@ -58,12 +69,24 @@ export default async function handler(req, res) {
       }
       case 'join': {
         if (ph !== 'join') return fail(res, 409, 'The box is closed for this round');
-        const clean = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 24);
-        if (!clean) return fail(res, 400, 'Enter a name');
-        const players = await loadPlayers();
-        if (players.some((p) => p.id !== me && p.name.toLowerCase() === clean.toLowerCase())) return fail(res, 409, `"${clean}" is taken. Add an initial.`);
-        const prev = players.find((p) => p.id === me);
+        const { clean, prev } = await checkName(name, me);
+        if (!prev && (await redis.get(K.lock))) return fail(res, 423, 'The host has locked the box');
         await redis.hset(K.players, { [me]: JSON.stringify({ name: clean, opened: false, at: prev?.at || Date.now() }) });
+        break;
+      }
+      case 'add': {
+        // Host adds someone directly. The host's phone makes the invitee's token and shares it as a link.
+        needHost();
+        if (ph !== 'join') return fail(res, 409, 'The box is closed for this round');
+        const pid = idOf(req.body.k);
+        if (!pid) return fail(res, 400, 'Bad invite');
+        const { clean } = await checkName(name, pid);
+        await redis.hset(K.players, { [pid]: JSON.stringify({ name: clean, opened: false, at: Date.now(), invited: true }) });
+        break;
+      }
+      case 'lock': {
+        needHost();
+        if (req.body.on) await redis.set(K.lock, '1'); else await redis.del(K.lock);
         break;
       }
       case 'remove': {
@@ -102,7 +125,7 @@ export default async function handler(req, res) {
       }
       case 'reset': {
         needHost();
-        await redis.multi().del(K.players).del(K.chits).set(K.phase, 'join').exec();
+        await redis.multi().del(K.players).del(K.chits).del(K.lock).set(K.phase, 'join').exec();
         break;
       }
       default:
@@ -110,14 +133,14 @@ export default async function handler(req, res) {
     }
     return res.json(await state(me));
   } catch (e) {
-    if (e.code === 403) return fail(res, 403, e.message);
+    if (e.code >= 400 && e.code < 500) return fail(res, e.code, e.message);
     console.error(e);
     return fail(res, 500, 'Server error');
   }
 }
 
 async function state(me) {
-  const [phase, host, players] = await Promise.all([redis.get(K.phase), redis.get(K.host), loadPlayers()]);
+  const [phase, host, players, lock] = await Promise.all([redis.get(K.phase), redis.get(K.host), loadPlayers(), redis.get(K.lock)]);
   const ph = phase || 'join';
   const joined = !!me && players.some((p) => p.id === me);
   // A chit is only ever sent to the phone whose token owns it.
@@ -125,9 +148,10 @@ async function state(me) {
   return {
     phase: ph,
     hasHost: !!host,
+    locked: !!lock,
     isHost: !!me && host === me,
     me: joined ? me : null,
-    players: players.map(({ id, name, opened }) => ({ id, name, opened: !!opened })),
+    players: players.map(({ id, name, opened, invited }) => ({ id, name, opened: !!opened, invited: !!invited })),
     chit: chit || null,
   };
 }
