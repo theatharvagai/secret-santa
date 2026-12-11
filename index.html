@@ -37,9 +37,13 @@ p{margin:0 0 10px}
 
 <style>
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.who{display:flex;gap:8px;align-items:center;font-size:14px;opacity:.85;margin-top:2px;flex-wrap:wrap}
+.who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70vw}
+.link{appearance:none;border:0;background:none;color:var(--gold);font:700 14px "Baloo 2",sans-serif;text-decoration:underline;cursor:pointer;padding:6px 2px}
 .pill{background:rgba(255,255,255,.16);border-radius:99px;padding:4px 12px;font-size:14px;font-weight:700;white-space:nowrap}
 </style>
 <header class="top"><h1>Secret Santa</h1><span class="pill" id="phasePill">Connecting…</span></header>
+<div class="who" id="whoBar" hidden><span id="whoTxt"></span><button class="link" id="outBtn">Sign out</button></div>
 
 <!-- THE BOX -->
 <style>
@@ -105,20 +109,54 @@ p{margin:0 0 10px}
 .host{margin-top:14px;border-top:2px dashed var(--line);padding-top:14px;display:grid;gap:10px}
 .host .lbl{font-weight:800;font-size:14px;color:#b3122e}
 .muted{opacity:.7;font-size:15px}
-.invite{background:color-mix(in srgb,var(--gold) 18%,transparent);border-radius:14px;padding:12px;font-size:15px}
-.invite code{display:block;font-size:13px;overflow-wrap:anywhere;margin:6px 0 10px;user-select:all;-webkit-user-select:all}
-.invite .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.invite .btn{min-height:44px;font-size:16px}
 .names li .lk{appearance:none;border:0;background:transparent;cursor:pointer;font-size:15px;padding:0 4px}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;padding:20px;z-index:8}
 .dlg.on{display:grid}
 .dlg form{background:var(--card);color:var(--cink);border-radius:20px;padding:20px;width:100%;max-width:380px}
 .dlg input{width:100%;font:600 17px "Baloo 2",sans-serif;padding:10px 14px;border-radius:14px;border:2px solid var(--line);min-height:52px;background:transparent;color:inherit;margin:6px 0 14px}
 .dlg .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;box-shadow:0 5px 0 #c9c2c2;border:1px solid #ddd}
+.gbtn:active{box-shadow:0 2px 0 #c9c2c2}
+.or{text-align:center;opacity:.6;font-size:14px;margin:12px 0 8px}
+.stackf{display:grid;gap:10px}
+.stackf input,#addForm input{font:600 17px "Baloo 2",sans-serif;padding:10px 14px;border-radius:14px;border:2px solid var(--line);min-height:52px;background:transparent;color:inherit;width:100%}
+.err{color:#d6283f;font-weight:700;font-size:15px;min-height:0;margin:8px 0 0}
+.authRow{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.authRow .link,.panel .link{color:#b3122e}
+/* status board */
+.board{margin-top:14px;display:none}.board.on{display:block}
+.bsum{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.bsum b{font-size:20px}
+.rows{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.rows li{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;background:color-mix(in srgb,var(--cink) 5%,transparent)}
+.rows li.me{outline:2px solid var(--pine)}
+.rows .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rows .nm small{font-weight:600;opacity:.6;margin-left:6px}
+.st{font-size:13px;font-weight:700;border-radius:99px;padding:3px 10px;white-space:nowrap}
+.st.wait{background:color-mix(in srgb,var(--cink) 10%,transparent);opacity:.75}
+.st.read{background:color-mix(in srgb,var(--gold) 35%,transparent)}
+.st.burn{background:color-mix(in srgb,#ff7a1a 30%,transparent)}
+.rows .acts{display:flex}
+.legend{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:13px;opacity:.85}
 .toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translate(-50%,120px);background:#1d1517;color:#fff;padding:10px 16px;border-radius:14px;font-size:15px;transition:transform .3s;z-index:9;max-width:90vw}
 .toast.on{transform:translate(-50%,0)}
 </style>
 
 <section class="panel" id="pLoading"><h2>Opening the box…</h2><p class="muted" id="loadMsg">Connecting to the shared game.</p></section>
+
+<section class="panel" id="pSignin">
+  <h2>Sign in to join the draw</h2>
+  <p class="muted">Your chit is tied to your account, so it stays yours on any browser or phone.</p>
+  <button class="btn gbtn" id="gBtn"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>
+  <p class="or">or use email</p>
+  <form id="emForm" class="stackf" autocomplete="on">
+    <input id="emIn" type="email" autocomplete="email" placeholder="Email" required aria-label="Email">
+    <input id="pwIn" type="password" autocomplete="current-password" placeholder="Password (6+ characters)" minlength="6" required aria-label="Password">
+    <button class="btn alt" type="submit" id="emBtn">Sign in</button>
+  </form>
+  <p class="err" id="authMsg" role="alert"></p>
+  <div class="authRow"><button class="link" id="modeBtn" type="button">New here? Create account</button><button class="link" id="resetBtn" type="button">Forgot password</button></div>
+</section>
 
 <section class="panel" id="pHost">
   <h2>Set up this game</h2>
@@ -137,12 +175,12 @@ p{margin:0 0 10px}
   <ul class="names" id="names"></ul>
   <div class="host" id="hostJoin" hidden>
     <span class="lbl">Host controls</span>
-    <form class="join" id="addForm" autocomplete="off" style="margin:0">
-      <input id="addIn" maxlength="24" placeholder="Add someone yourself" aria-label="Add a person">
-      <button class="btn ghost" type="submit" id="addBtn" style="width:auto;opacity:1">Add</button>
+    <form class="stackf" id="addForm" autocomplete="off"><span class="muted" style="font-size:14px">Add someone yourself. They get their chit by signing in with Google using this email.</span>
+      <input id="addIn" maxlength="24" placeholder="Name" aria-label="Name of person to add">
+      <input id="addEm" type="email" placeholder="Their Google email" aria-label="Their Google email">
+      <button class="btn ghost" type="submit" id="addBtn" style="opacity:1">Add to the box</button>
     </form>
-    <div id="invite" class="invite" hidden></div>
-    <button class="btn ghost" id="lockBtn"></button>
+        <button class="btn ghost" id="lockBtn"></button>
     <button class="btn alt" id="shuffleBtn">Close the box &amp; shuffle</button>
   </div>
 </section>
@@ -150,7 +188,7 @@ p{margin:0 0 10px}
 <section class="panel" id="pShuffled">
   <h2>Chits are shuffled</h2>
   <p class="muted">The box is closed and shaking. Wait for the host to open it.</p>
-  <ul class="names" id="names2"></ul>
+  <div class="board" id="board2"></div>
   <div class="host" id="hostShuf" hidden>
     <span class="lbl">Host controls</span>
     <button class="btn" id="revealBtn">Open the box for everyone</button>
@@ -184,11 +222,9 @@ p{margin:0 0 10px}
 </style>
 <section class="panel" id="pReveal">
   <div id="myArea"></div>
+  <div class="board" id="board3"></div>
   <div class="host" id="hostRev" hidden>
     <span class="lbl">Host controls</span>
-    <div class="prog"><i id="progBar" style="width:0"></i></div>
-    <span class="muted" id="progTxt"></span>
-    <ul class="names" id="names3"></ul>
     <button class="btn alt" id="reBtn">Reshuffle (everyone gets a new chit)</button>
     <button class="btn ghost" id="newBtn">Wipe everything &amp; start over</button>
   </div>
@@ -202,50 +238,37 @@ p{margin:0 0 10px}
 <div class="toast" id="toast" role="status"></div>
 </div>
 
-<script>
-{
+<script type="module">
+import { initializeApp, getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, GoogleAuthProvider, signInWithPopup,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from './firebase.js';
+
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h};
 
-// Secret token lives only on this phone. The server stores a hash of it.
-const TK='ss-token';
-let token=null;
-try{token=localStorage.getItem(TK)}catch(e){}
-if(!/^[a-f0-9]{64}$/.test(token||'')){
-  const b=new Uint8Array(32);crypto.getRandomValues(b);
-  token=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
-  try{localStorage.setItem(TK,token)}catch(e){}
-}
+// Same Firebase project as What's Her Mood. Public web config by design; the server verifies every token.
+const fbApp=initializeApp({apiKey:'AIzaSyA41FowA-HnP0Vnomyd0LJSqR-o9bJAjPY',authDomain:'whats-her-mood.firebaseapp.com',projectId:'whats-her-mood',appId:'1:64824600703:web:4768ec7e3c12682c52b74a'});
+const auth=getAuth(fbApp);
+setPersistence(auth,browserLocalPersistence).catch(()=>{});
+let fbUser=null,authReady=false;
 
-// Invite link from the host: adopt that token unless this phone already joined with its own.
-const INV='ss-invites';
-let invites={};try{invites=JSON.parse(localStorage.getItem(INV)||'{}')}catch(e){}
-const m=location.hash.match(/^#join=([a-f0-9]{64})$/);
-if(m){token=m[1];try{localStorage.setItem(TK,token)}catch(e){}history.replaceState(null,'',location.pathname)}
-const linkFor=k=>location.origin+'/#join='+k;
-const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,20);
-
-let S=null,seenSlips=new Set(),toastT,lastMine='',busy=false,burning=false;
+let S=null,seenSlips=new Set(),toastT,lastMine='',busy=false,burning=false,signup=false;
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3200)}
 function showPanel(id){for(const p of document.querySelectorAll('.panel'))p.classList.toggle('on',p.id===id)}
+const headers=async()=>fbUser?{Authorization:'Bearer '+await fbUser.getIdToken()}:{};
 
 async function api(action,extra={}){
-  const r=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,t:token,...extra})});
+  const r=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json',...await headers()},body:JSON.stringify({action,...extra})});
   const j=await r.json().catch(()=>({error:'Server error'}));
   if(!r.ok)throw new Error(j.error||'Something failed');
   apply(j);return j;
 }
 async function poll(){
-  if(busy||document.hidden)return;
-  try{const r=await fetch('/api/game?t='+token,{cache:'no-store'});if(r.ok)apply(await r.json())}
+  if(busy||document.hidden||!authReady)return;
+  try{const r=await fetch('/api/game',{cache:'no-store',headers:await headers()});if(r.ok)apply(await r.json())}
   catch(e){$('phasePill').textContent='Offline'}
 }
-function apply(j){
-  const prev=S&&S.phase;S=j;
-  if(prev!==S.phase)lastMine='';
-  render();
-}
+function apply(j){const prev=S&&S.phase;S=j;if(prev!==S.phase)lastMine='';render()}
 
 const players=()=>S.players,mine=()=>S.players.find(p=>p.id===S.me);
 function drawBox(){
@@ -253,44 +276,58 @@ function drawBox(){
   st.classList.toggle('open',ph==='join'||ph==='revealed');
   st.classList.toggle('shake',ph==='shuffled');
   st.classList.toggle('lit',ph==='revealed');
-  $('slips').innerHTML=ps.map((p,i)=>{
-    const h=hash(p.id),x=78+((i+.5)/Math.max(n,1))*124+(h%9-4),y=122-(h%14),r=(h%36)-18,nw=!seenSlips.has(p.id);
+  $('slips').innerHTML=ps.filter(p=>ph!=='revealed'||!p.opened).map((p,i,a)=>{
+    const h=hash(p.id),x=78+((i+.5)/Math.max(a.length,1))*124+(h%9-4),y=122-(h%14),r=(h%36)-18,nw=!seenSlips.has(p.id);
     return `<g transform="translate(${x.toFixed(1)} ${y}) rotate(${r})"><g class="${nw?'slip':''}" style="animation-delay:${nw?i*60:0}ms"><use href="#slipShape"/></g></g>`;
   }).join('');
   ps.forEach(p=>seenSlips.add(p.id));
-  $('countTxt').textContent=n?`${n} chit${n===1?'':'s'} in the box`:'The box is empty';
+  const left=ph==='revealed'?ps.filter(p=>!p.opened).length:n;
+  $('countTxt').textContent=left?`${left} chit${left===1?'':'s'} in the box`:(n?'Every chit is burned':'The box is empty');
 }
-function nameList(el,o={}){
-  el.innerHTML=players().map(p=>`<li class="${p.id===S.me?'me':''} ${o.done&&p.opened?'done':''}"><span>${esc(p.name)}</span>${o.remove&&S.isHost&&invites[p.id]?`<button class="lk" data-inv="${esc(p.id)}" aria-label="Invite link for ${esc(p.name)}">🔗</button>`:''}${S.isHost?`<button class="x ed" data-e="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">✎</button>`:''}${o.remove&&S.isHost?`<button class="x" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button>`:''}</li>`).join('')||'<li style="opacity:.6">No names yet</li>';
+const hostBtns=(p,remove)=>S.isHost?`<span class="acts"><button class="x ed" data-e="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">✎</button>${remove?`<button class="x" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">✕</button>`:''}</span>`:'';
+function nameList(el){
+  el.innerHTML=players().map(p=>`<li class="${p.id===S.me?'me':''}"><span>${esc(p.name)}</span>${S.isHost&&p.email?`<small style="opacity:.6;font-size:12px">${esc(p.email)}</small>`:''}${hostBtns(p,true)}</li>`).join('')||'<li style="opacity:.6">No names yet</li>';
+}
+// Status board: everyone sees who has opened and who has burned their chit.
+function board(el){
+  const ps=players(),n=ps.length,rev=S.phase==='revealed';
+  const seen=ps.filter(p=>p.seen).length,burned=ps.filter(p=>p.opened).length;
+  const pill=p=>!rev?'<span class="st wait">Sealed</span><span></span>'
+    :p.opened?'<span class="st read">Opened ✓</span><span class="st burn">Burned 🔥</span>'
+    :p.seen?'<span class="st read">Opened ✓</span><span class="st wait">Not burned</span>'
+    :'<span class="st wait">Not opened</span><span></span>';
+  el.classList.add('on');
+  el.innerHTML=`<div class="bsum"><b>${rev?'Who has opened their chit':'Everyone in this draw'}</b><span class="muted">${rev?`${seen}/${n} opened · ${burned}/${n} burned`:`${n} people`}</span></div>
+    ${rev?`<div class="prog"><i style="width:${n?burned/n*100:0}%"></i></div>`:''}
+    <ul class="rows">${ps.map(p=>`<li class="${p.id===S.me?'me':''}"><span class="nm">${esc(p.name)}${p.id===S.me?'<small>you</small>':''}</span>${pill(p)}${hostBtns(p,!rev)}</li>`).join('')}</ul>
+    <p class="legend">${rev?'Opened means they unfolded it. Burned means it is gone for good.':'Chits are sealed until the host opens the box.'}</p>`;
 }
 
 function render(){
+  if(!S)return;
   drawBox();
   const ph=S.phase,n=players().length;
+  $('whoBar').hidden=!fbUser;
+  if(fbUser)$('whoTxt').textContent='Signed in as '+(fbUser.email||'you');
   $('phasePill').textContent=S.isHost?'You are host':({join:'Joining',shuffled:'Shuffled',revealed:'Chits are out'}[ph]);
+  if(!fbUser){showPanel('pSignin');return}
   if(!S.hasHost){showPanel('pHost');return}
   if(ph==='join'){
     showPanel('pJoin');
-    const m=mine();
-    $('joinTitle').textContent=m?`You're in, ${m.name}`:'Drop your name in the box';
-    $('joinSub').textContent=m?'Your chit is in the box. Waiting for everyone else and the host.':'Everyone opens this same link on their own phone and adds their name. The host shuffles once all are in.';
-    const locked=S.locked&&!m;
+    const m=mine(),locked=S.locked&&!m;
+    $('joinTitle').textContent=m?`You're in, ${m.name}`:locked?'The box is locked':'Drop your name in the box';
+    $('joinSub').textContent=m?'Your chit is in the box. Waiting for everyone else and the host.':locked?'The host has locked the names for this round. Ask them to add you.':'Everyone opens this same link and signs in. Add your name, the host shuffles once all are in.';
     $('joinForm').hidden=!!m||locked;
-    if(locked){$('joinTitle').textContent='The box is locked';$('joinSub').textContent='The host has locked the names for this round. Ask them to add you.'}
-    $('lockBtn').textContent=S.locked?'🔒 Box locked. Tap to unlock':'Lock the box (no new names)';
-    nameList($('names'),{remove:true});
+    if(!m&&!$('nameIn').value&&S.user?.name)$('nameIn').value=S.user.name.split(' ')[0];
+    nameList($('names'));
     $('hostJoin').hidden=!S.isHost;
+    $('lockBtn').textContent=S.locked?'🔒 Box locked. Tap to unlock':'Lock the box (no new names)';
     $('shuffleBtn').disabled=n<3;
     $('shuffleBtn').textContent=n<3?`Need ${3-n} more name${3-n===1?'':'s'}`:`Close the box & shuffle ${n} chits`;
   }else if(ph==='shuffled'){
-    showPanel('pShuffled');nameList($('names2'),{remove:true});$('hostShuf').hidden=!S.isHost;
+    showPanel('pShuffled');board($('board2'));$('hostShuf').hidden=!S.isHost;
   }else{
-    showPanel('pReveal');renderMine();
-    $('hostRev').hidden=!S.isHost;
-    const done=players().filter(p=>p.opened).length;
-    $('progBar').style.width=(n?done/n*100:0)+'%';
-    $('progTxt').textContent=`${done} of ${n} chits opened and burned`;
-    nameList($('names3'),{done:true});
+    showPanel('pReveal');renderMine();board($('board3'));$('hostRev').hidden=!S.isHost;
   }
 }
 function renderMine(){
@@ -298,7 +335,7 @@ function renderMine(){
   const m=mine(),a=$('myArea');
   const state=!m?'none':m.opened?'ash':S.chit?'chit':'missing';
   if(state===lastMine)return;lastMine=state;
-  if(state==='none')a.innerHTML='<div class="ash"><div class="big">🎁</div><h2>You are not in this round</h2><p class="muted">Only people who dropped their name in before the shuffle get a chit.</p></div>';
+  if(state==='none')a.innerHTML='<div class="ash"><div class="big">🎁</div><h2>You are not in this round</h2><p class="muted">Only people in the box before the shuffle get a chit. Signed in with the wrong account? Sign out above and try the other one.</p></div>';
   else if(state==='missing')a.innerHTML='<div class="ash"><div class="big">📭</div><h2>No chit for you yet</h2><p class="muted">The host needs to reshuffle. Keep this page open, it updates by itself.</p></div>';
   else if(state==='ash')a.innerHTML='<div class="ash"><div class="big">🔥</div><h2>Your chit is burned</h2><p class="muted">Nobody can see it now, not even you. Keep the name secret and go find a good gift.</p></div>';
   else{
@@ -309,7 +346,9 @@ function renderMine(){
     </div></div>
     <button class="btn" id="burnBtn" style="visibility:hidden">I've read it, burn this chit</button>`;
     $('forLbl').textContent='For '+m.name;$('tgt').textContent=S.chit;
-    const paper=$('paper'),open=()=>{if(paper.classList.contains('opened'))return;paper.classList.add('opened');setTimeout(()=>$('burnBtn').style.visibility='visible',900)};
+    const paper=$('paper'),open=()=>{if(paper.classList.contains('opened'))return;paper.classList.add('opened');
+      if(!m.seen)api('seen').catch(()=>{});
+      setTimeout(()=>$('burnBtn').style.visibility='visible',900)};
     paper.addEventListener('click',open);
     paper.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}});
     $('burnBtn').addEventListener('click',burn);
@@ -324,58 +363,60 @@ async function burn(){
 async function act(btn,action,extra,msg){
   busy=true;if(btn)btn.disabled=true;
   try{await api(action,extra);if(msg)toast(msg)}catch(e){toast(e.message)}
-  busy=false;if(btn)btn.disabled=false;if(S)render();
+  busy=false;if(btn)btn.disabled=false;render();
 }
+function confirmTap(btn){if(btn.dataset.armed){delete btn.dataset.armed;return true}
+  btn.dataset.armed='1';const t=btn.textContent;btn.textContent=btn.classList.contains('x')?'?':'Tap again to confirm';
+  setTimeout(()=>{if(btn.dataset.armed){delete btn.dataset.armed;btn.textContent=t}},3000);return false}
+
+// --- sign-in, same flow as What's Her Mood ---
+const friendly=e=>{const c=e?.code||'';
+  if(/invalid-credential|wrong-password|user-not-found/.test(c))return'Wrong email or password.';
+  if(c.includes('email-already-in-use'))return'That email already has an account. Sign in instead.';
+  if(c.includes('weak-password'))return'Password needs at least 6 characters.';
+  if(c.includes('popup'))return'The Google popup was closed or blocked. Try again, or use email.';
+  if(c.includes('unauthorized-domain'))return'This site is not allowed in Firebase yet. The host needs to add the domain.';
+  if(c.includes('invalid-email'))return'That email looks wrong.';
+  return e?.message||'Something went wrong.'};
+async function authRun(btn,fn){$('authMsg').textContent='';btn.disabled=true;try{await fn()}catch(e){$('authMsg').textContent=friendly(e)}btn.disabled=false}
+$('gBtn').addEventListener('click',e=>authRun(e.currentTarget,()=>signInWithPopup(auth,new GoogleAuthProvider())));
+$('emForm').addEventListener('submit',e=>{e.preventDefault();const em=$('emIn').value.trim(),pw=$('pwIn').value;
+  authRun($('emBtn'),()=>signup?createUserWithEmailAndPassword(auth,em,pw):signInWithEmailAndPassword(auth,em,pw))});
+$('modeBtn').addEventListener('click',()=>{signup=!signup;$('emBtn').textContent=signup?'Create account':'Sign in';
+  $('modeBtn').textContent=signup?'Have an account? Sign in':'New here? Create account';$('resetBtn').hidden=signup;
+  $('pwIn').autocomplete=signup?'new-password':'current-password';$('authMsg').textContent=''});
+$('resetBtn').addEventListener('click',e=>{const em=$('emIn').value.trim();if(!em){$('authMsg').textContent='Type your email first.';return}
+  authRun(e.currentTarget,async()=>{await sendPasswordResetEmail(auth,em);$('authMsg').textContent='Password reset email sent.'})});
+$('outBtn').addEventListener('click',()=>signOut(auth));
+onAuthStateChanged(auth,u=>{fbUser=u;authReady=true;lastMine='';poll()});
+
+// --- game controls ---
 $('claimBtn').addEventListener('click',e=>act(e.currentTarget,'claimHost',{},'You are the host. Now add your own name.'));
 $('joinForm').addEventListener('submit',e=>{e.preventDefault();const v=$('nameIn').value.trim();if(v)act($('joinBtn'),'join',{name:v})});
+$('addForm').addEventListener('submit',e=>{e.preventDefault();const name=$('addIn').value.trim(),email=$('addEm').value.trim();if(!name||!email)return toast('Enter a name and their Google email');
+  act($('addBtn'),'add',{name,email},`${name} added`).then(()=>{$('addIn').value='';$('addEm').value=''})});
+$('lockBtn').addEventListener('click',e=>act(e.currentTarget,'lock',{on:!S.locked},S.locked?'Box unlocked':'Box locked'));
+$('shuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle'));
+$('reshuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle',{},'Shuffled again'));
+$('revealBtn').addEventListener('click',e=>act(e.currentTarget,'reveal'));
+$('reBtn').addEventListener('click',e=>{if(confirmTap(e.currentTarget))act(e.currentTarget,'shuffle',{},'Reshuffled. Open the box when ready.')});
+$('newBtn').addEventListener('click',e=>{if(confirmTap(e.currentTarget))act(e.currentTarget,'reset',{},'Everything wiped')});
 document.addEventListener('click',e=>{const x=e.target.closest('.x[data-u]');if(!x||!S?.isHost)return;
-  const p=S.players.find(q=>q.id===x.dataset.u);
   if(S.phase==='shuffled'&&!confirmTap(x))return;
+  const p=S.players.find(q=>q.id===x.dataset.u);
   act(null,'remove',{id:x.dataset.u},p?`${p.name} removed`+(S.phase==='shuffled'?'. Shuffle again.':''):'')});
 let editId=null;
 document.addEventListener('click',e=>{const b=e.target.closest('.ed');if(!b||!S?.isHost)return;
   editId=b.dataset.e;const p=S.players.find(q=>q.id===editId);if(!p)return;
   $('editIn').value=p.name;$('editDlg').classList.add('on');$('editIn').focus()});
 $('editCancel').addEventListener('click',()=>$('editDlg').classList.remove('on'));
-$('editForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('editIn').value.trim();if(!v||!editId)return;
+$('editForm').addEventListener('submit',e=>{e.preventDefault();const v=$('editIn').value.trim();if(!v||!editId)return;
   $('editDlg').classList.remove('on');act($('editSave'),'rename',{id:editId,name:v},'Name updated')});
-// Two taps to confirm anything destructive, no browser popups.
-function confirmTap(btn){if(btn.dataset.armed){delete btn.dataset.armed;return true}
-  btn.dataset.armed='1';const t=btn.textContent;btn.textContent=btn.classList.contains('x')?'?':'Tap again to confirm';
-  setTimeout(()=>{if(btn.dataset.armed){delete btn.dataset.armed;btn.textContent=t}},3000);return false}
-$('reBtn').addEventListener('click',e=>{if(confirmTap(e.currentTarget))act(e.currentTarget,'shuffle',{},'Reshuffled. Open the box when ready.')});
-$('shuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle'));
-$('lockBtn').addEventListener('click',e=>act(e.currentTarget,'lock',{on:!S.locked},S.locked?'Box unlocked':'Box locked'));
-function showInvite(id){
-  const p=S.players.find(x=>x.id===id),k=invites[id],box=$('invite');
-  if(!p||!k){box.hidden=true;return}
-  box.hidden=false;
-  box.innerHTML=`<b></b><code></code><div class="row"><button class="btn" id="cpBtn">Copy link</button><button class="btn alt" id="shBtn">Share</button></div>`;
-  box.querySelector('b').textContent=`Send this private link to ${p.name} only. It opens their own chit.`;
-  box.querySelector('code').textContent=linkFor(k);
-  $('cpBtn').onclick=async()=>{try{await navigator.clipboard.writeText(linkFor(k));toast('Link copied')}catch(e){toast('Press and hold the link to copy it')}};
-  $('shBtn').onclick=async()=>{try{await navigator.share({title:'Secret Santa',text:`${p.name}, this is your Secret Santa link. Don't share it:`,url:linkFor(k)})}catch(e){}};
-  if(!navigator.share)$('shBtn').remove();
-}
-$('addForm').addEventListener('submit',async e=>{
-  e.preventDefault();const v=$('addIn').value.trim();if(!v)return;
-  const b=new Uint8Array(32);crypto.getRandomValues(b);const k=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
-  busy=true;$('addBtn').disabled=true;
-  try{await api('add',{name:v,k});const id=await sha(k);invites[id]=k;try{localStorage.setItem(INV,JSON.stringify(invites))}catch(e){}
-    $('addIn').value='';render();showInvite(id)}
-  catch(err){toast(err.message)}
-  busy=false;$('addBtn').disabled=false;
-});
-document.addEventListener('click',e=>{const l=e.target.closest('.lk');if(l)showInvite(l.dataset.inv)});
-$('reshuffleBtn').addEventListener('click',e=>act(e.currentTarget,'shuffle',{},'Shuffled again'));
-$('revealBtn').addEventListener('click',e=>act(e.currentTarget,'reveal'));
-$('newBtn').addEventListener('click',e=>{if(confirmTap(e.currentTarget))act(e.currentTarget,'reset',{},'Everything wiped')});
 
 showPanel('pLoading');
-poll().then(()=>{if(!S)$('loadMsg').textContent='Could not reach the server. Check your connection and refresh.'});
 setInterval(poll,2500);
 document.addEventListener('visibilitychange',poll);
-}
+setTimeout(()=>{if(!S)$('loadMsg').textContent='Still connecting… check your internet and refresh.'},10000);
 </script>
 </body>
 </html>
